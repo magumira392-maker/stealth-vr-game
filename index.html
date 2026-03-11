@@ -1,0 +1,970 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
+  <title>Shadow Infiltrator XR</title>
+  <script src="https://aframe.io/releases/1.6.0/aframe.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/aframe-extras@7.5.4/dist/aframe-extras.min.js"></script>
+  <style>
+    :root {
+      --bg: rgba(7, 15, 12, 0.84);
+      --line: rgba(110, 255, 180, 0.42);
+      --text: #e7fff0;
+      --sub: #96c8ac;
+      --warn: #ffd166;
+      --danger: #ff6385;
+      --ok: #7dff9e;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #050907;
+      color: var(--text);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      touch-action: none;
+    }
+    a-scene { position: fixed; inset: 0; }
+    #overlay, #titleScreen, #resultScreen {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+    }
+    #overlay { pointer-events: none; }
+    .panel {
+      background: var(--bg);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      box-shadow: 0 0 24px rgba(0,0,0,0.28), inset 0 0 12px rgba(110,255,180,0.06);
+    }
+    #hud {
+      position: absolute;
+      inset: 12px 12px auto 12px;
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .hudBox {
+      min-width: 150px;
+      padding: 10px 12px;
+      font-size: 13px;
+      line-height: 1.45;
+    }
+    .label {
+      font-size: 11px;
+      color: var(--sub);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+    .big { font-size: 18px; font-weight: 700; }
+    #centerInfo {
+      position: absolute;
+      left: 50%;
+      top: 12px;
+      transform: translateX(-50%);
+      padding: 8px 12px;
+      font-size: 12px;
+      color: var(--sub);
+      max-width: min(92vw, 520px);
+      text-align: center;
+    }
+    #crosshair {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 20px;
+      height: 20px;
+      transform: translate(-50%, -50%);
+      border: 1px solid rgba(235,255,242,0.95);
+      border-radius: 999px;
+      opacity: 0.78;
+    }
+    #crosshair::before, #crosshair::after {
+      content: "";
+      position: absolute;
+      background: rgba(235,255,242,0.95);
+    }
+    #crosshair::before { left: 50%; top: -6px; width: 1px; height: 32px; transform: translateX(-50%); }
+    #crosshair::after { top: 50%; left: -6px; width: 32px; height: 1px; transform: translateY(-50%); }
+    #radarWrap {
+      position: absolute;
+      right: 12px;
+      bottom: 108px;
+      width: 122px;
+      height: 122px;
+      padding: 8px;
+    }
+    #radar { width: 100%; height: 100%; }
+    #alertWrap {
+      position: absolute;
+      left: 50%;
+      bottom: 104px;
+      transform: translateX(-50%);
+      width: min(54vw, 320px);
+      padding: 3px;
+      height: 16px;
+    }
+    #alertBar {
+      width: 0%;
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #ffe08a, #ff6385);
+      transition: width 0.08s linear;
+    }
+    #alertText {
+      position: absolute;
+      left: 50%;
+      bottom: 124px;
+      transform: translateX(-50%);
+      font-size: 12px;
+      letter-spacing: 0.12em;
+      color: var(--warn);
+      text-transform: uppercase;
+    }
+    #subtitle {
+      position: absolute;
+      left: 50%;
+      bottom: 62px;
+      transform: translateX(-50%);
+      max-width: min(92vw, 620px);
+      padding: 8px 12px;
+      font-size: 13px;
+      text-align: center;
+    }
+    #controls {
+      position: absolute;
+      inset: auto 10px 10px 10px;
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      align-items: end;
+      pointer-events: none;
+    }
+    .cluster {
+      display: flex;
+      gap: 10px;
+      align-items: end;
+      pointer-events: auto;
+    }
+    .btn, .stick {
+      pointer-events: auto;
+      user-select: none;
+    }
+    .btn {
+      width: 72px;
+      height: 72px;
+      border: 1px solid rgba(140,255,190,0.35);
+      border-radius: 999px;
+      background: rgba(9, 26, 18, 0.78);
+      color: var(--text);
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      font-size: 12px;
+      text-align: center;
+      padding: 8px;
+      box-shadow: inset 0 0 18px rgba(102,255,170,0.08), 0 0 20px rgba(0,0,0,0.25);
+    }
+    .btn.small { width: 58px; height: 58px; }
+    .btn.alert { color: #ffd7e1; border-color: rgba(255,99,133,0.45); }
+    .stick {
+      width: 132px;
+      height: 132px;
+      position: relative;
+      border-radius: 999px;
+      background: rgba(9, 26, 18, 0.64);
+      border: 1px solid rgba(140,255,190,0.28);
+      box-shadow: inset 0 0 16px rgba(102,255,170,0.06);
+    }
+    .stickKnob {
+      position: absolute;
+      left: 40px;
+      top: 40px;
+      width: 52px;
+      height: 52px;
+      border-radius: 999px;
+      background: rgba(120,255,185,0.18);
+      border: 1px solid rgba(170,255,210,0.52);
+      box-shadow: 0 0 16px rgba(102,255,170,0.18);
+    }
+    #titleScreen, #resultScreen {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(180deg, rgba(0,0,0,0.45), rgba(0,0,0,0.75));
+      z-index: 20;
+      pointer-events: auto;
+    }
+    .modal {
+      width: min(92vw, 620px);
+      padding: 24px;
+    }
+    h1, h2, p { margin: 0; }
+    h1 { font-size: clamp(30px, 6vw, 42px); }
+    h2 { font-size: clamp(24px, 5vw, 32px); }
+    .subTitle { color: var(--sub); margin-top: 6px; font-size: 14px; }
+    .mission {
+      margin-top: 16px;
+      padding: 14px;
+      border-radius: 14px;
+      background: rgba(0,0,0,0.16);
+      border: 1px solid rgba(255,255,255,0.08);
+      line-height: 1.75;
+      font-size: 14px;
+    }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+    .actionBtn {
+      border: 1px solid rgba(140,255,190,0.35);
+      background: rgba(10, 28, 19, 0.95);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 12px 18px;
+      font-size: 14px;
+      font-weight: 700;
+    }
+    .secondary { color: var(--sub); }
+    .hidden { display: none !important; }
+    ul { margin: 14px 0 0; padding-left: 18px; color: var(--sub); line-height: 1.7; }
+  </style>
+</head>
+<body>
+  <a-scene
+    id="scene"
+    background="color: #050907"
+    embedded
+    renderer="antialias: true; colorManagement: true"
+    vr-mode-ui="enabled: true"
+    xr-mode-ui="XRMode: xr"
+    webxr="optionalFeatures: local-floor, bounded-floor, hand-tracking; overlayElement: #overlayRoot"
+  >
+    <a-assets>
+      <audio id="beepSound" preload="auto" src="data:audio/wav;base64,UklGRmQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YUAAAAA=" ></audio>
+    </a-assets>
+
+    <a-entity light="type: ambient; intensity: 0.55; color: #9fbba7"></a-entity>
+    <a-entity light="type: directional; intensity: 0.9; color: #d9fff1" position="3 8 1"></a-entity>
+    <a-entity id="worldRoot"></a-entity>
+
+    <a-entity id="rig" position="1.5 1.6 -1.5">
+      <a-entity id="playerCam" camera look-controls="enabled: true; touchEnabled: false; mouseEnabled: true" position="0 0 0"></a-entity>
+    </a-entity>
+  </a-scene>
+
+  <div id="overlayRoot">
+    <div id="overlay">
+      <div id="hud">
+        <div class="hudBox panel">
+          <div class="label">Mission</div>
+          <div id="missionState" class="big">侵入中</div>
+          <div id="objectiveText">端末を3台ハックし、脱出地点へ向かえ</div>
+        </div>
+        <div class="hudBox panel">
+          <div><span class="label">LIFE</span> <span id="lifeText" class="big">100</span></div>
+          <div><span class="label">ALERT</span> <span id="alertStateText">STEALTH</span></div>
+          <div><span class="label">MODE</span> <span id="modeText">TOUCH</span></div>
+        </div>
+      </div>
+      <div id="centerInfo" class="panel">A-Frame / Three.js + WebXR版。スマホでは左スティック移動、右側ドラッグ視点、Enter VRでXR開始。</div>
+      <div id="crosshair"></div>
+      <div id="radarWrap" class="panel"><canvas id="radar" width="106" height="106"></canvas></div>
+      <div id="alertText">STEALTH</div>
+      <div id="alertWrap" class="panel"><div id="alertBar"></div></div>
+      <div id="subtitle" class="panel">遮蔽物の陰に入り、警備員の視界とライトを避けて進め。</div>
+      <div id="controls">
+        <div class="cluster">
+          <div id="moveStick" class="stick"><div id="moveKnob" class="stickKnob"></div></div>
+        </div>
+        <div class="cluster">
+          <button id="xrBtn" class="btn small">XR</button>
+          <button id="crouchBtn" class="btn">しゃがむ</button>
+          <button id="actionBtn" class="btn">アクション</button>
+          <button id="pauseBtn" class="btn small alert">停止</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="titleScreen">
+    <div class="modal panel">
+      <h1>Shadow Infiltrator XR</h1>
+      <p class="subTitle">WebXR対応・A-Frame / Three.jsベースのスマホ向けステルスゲーム</p>
+      <div class="mission">
+        MGS風の緊張感を目指した<strong>オリジナル潜入ゲーム</strong>です。<br>
+        3つの端末をハックし、最後に脱出地点へ到達してください。<br>
+        通常画面でも遊べますが、対応端末では <strong>Enter VR / WebXR</strong> で没入表示に切り替えられます。
+      </div>
+      <ul>
+        <li>左スティック: 移動</li>
+        <li>右側ドラッグ / XRヘッドトラッキング: 視点</li>
+        <li>しゃがむ: 見つかりにくくなる</li>
+        <li>アクション: ハック / EMP / 脱出</li>
+        <li>XR: ブラウザと端末がWebXR対応なら没入モード</li>
+      </ul>
+      <div class="actions">
+        <button id="startBtn" class="actionBtn">ゲーム開始</button>
+        <button id="startXRBtn" class="actionBtn secondary">XR開始を試す</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="resultScreen" class="hidden">
+    <div class="modal panel">
+      <h2 id="resultTitle">MISSION COMPLETE</h2>
+      <p id="resultSub" class="subTitle">データ奪取成功</p>
+      <div id="resultBody" class="mission">全端末のハックが完了した。</div>
+      <div class="actions">
+        <button id="restartBtn" class="actionBtn">もう一度</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const scene = document.getElementById('scene');
+    const worldRoot = document.getElementById('worldRoot');
+    const rig = document.getElementById('rig');
+    const cam = document.getElementById('playerCam');
+    const radarCanvas = document.getElementById('radar');
+    const rctx = radarCanvas.getContext('2d');
+
+    const ui = {
+      titleScreen: document.getElementById('titleScreen'),
+      resultScreen: document.getElementById('resultScreen'),
+      startBtn: document.getElementById('startBtn'),
+      startXRBtn: document.getElementById('startXRBtn'),
+      restartBtn: document.getElementById('restartBtn'),
+      xrBtn: document.getElementById('xrBtn'),
+      crouchBtn: document.getElementById('crouchBtn'),
+      actionBtn: document.getElementById('actionBtn'),
+      pauseBtn: document.getElementById('pauseBtn'),
+      lifeText: document.getElementById('lifeText'),
+      missionState: document.getElementById('missionState'),
+      objectiveText: document.getElementById('objectiveText'),
+      alertBar: document.getElementById('alertBar'),
+      alertText: document.getElementById('alertText'),
+      alertStateText: document.getElementById('alertStateText'),
+      subtitle: document.getElementById('subtitle'),
+      modeText: document.getElementById('modeText'),
+      moveStick: document.getElementById('moveStick'),
+      moveKnob: document.getElementById('moveKnob'),
+      resultTitle: document.getElementById('resultTitle'),
+      resultSub: document.getElementById('resultSub'),
+      resultBody: document.getElementById('resultBody'),
+    };
+
+    const MAP = [
+      '############',
+      '#....#...T.#',
+      '#.##.#.###.#',
+      '#.#..#.....#',
+      '#.#.####.#.#',
+      '#...#..#.#.#',
+      '###.#.##.#.#',
+      '#...#....#.#',
+      '#.#####.##.#',
+      '#T....#....#',
+      '#.##.###.#E#',
+      '#S...#..T..#',
+      '############'
+    ];
+    const CELL = 2.8;
+    const HALF = CELL / 2;
+
+    const state = {
+      status: 'title',
+      life: 100,
+      alert: 0,
+      hacked: 0,
+      totalTerminals: 3,
+      actionCooldown: 0,
+      detectedTimer: 0,
+      paused: false,
+      message: '遮蔽物の陰に入り、警備員の視界とライトを避けて進め。',
+      messageTimer: 5,
+      xrActive: false,
+      stealthScore: 100,
+    };
+
+    const player = {
+      x: 0,
+      z: 0,
+      moveX: 0,
+      moveY: 0,
+      crouch: false,
+      radius: 0.42,
+      touchLookId: null,
+      touchLastX: 0,
+    };
+
+    const joystick = {
+      active: false,
+      id: null,
+      startX: 0,
+      startY: 0,
+      dx: 0,
+      dy: 0,
+      max: 40,
+    };
+
+    const data = {
+      walls: [],
+      terminals: [],
+      exits: [],
+      guards: [],
+      lights: [],
+      spawn: { x: 1.5, z: 1.5 },
+    };
+
+    function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+    function dist2(ax, az, bx, bz) { return Math.hypot(bx - ax, bz - az); }
+    function wrapAngle(a) {
+      while (a < -Math.PI) a += Math.PI * 2;
+      while (a > Math.PI) a -= Math.PI * 2;
+      return a;
+    }
+    function cellToWorld(x, y) {
+      return { x: x * CELL + HALF, z: y * CELL + HALF };
+    }
+    function worldToCell(x, z) {
+      return { x: Math.floor(x / CELL), y: Math.floor(z / CELL) };
+    }
+    function mapCell(cx, cy) {
+      if (cy < 0 || cy >= MAP.length || cx < 0 || cx >= MAP[0].length) return '#';
+      return MAP[cy][cx];
+    }
+    function isWallAtWorld(x, z) {
+      const c = worldToCell(x, z);
+      return mapCell(c.x, c.y) === '#';
+    }
+    function canMoveTo(x, z) {
+      const r = player.radius;
+      const checks = [
+        [x - r, z - r], [x + r, z - r], [x - r, z + r], [x + r, z + r]
+      ];
+      return checks.every(([px, pz]) => !isWallAtWorld(px, pz));
+    }
+
+    function buildWorld() {
+      worldRoot.innerHTML = '';
+      data.walls = [];
+      data.terminals = [];
+      data.exits = [];
+      data.guards = [];
+      data.lights = [];
+
+      const floor = document.createElement('a-plane');
+      floor.setAttribute('rotation', '-90 0 0');
+      floor.setAttribute('width', MAP[0].length * CELL);
+      floor.setAttribute('height', MAP.length * CELL);
+      floor.setAttribute('position', `${MAP[0].length * CELL / 2} 0 ${MAP.length * CELL / 2}`);
+      floor.setAttribute('color', '#0b1712');
+      floor.setAttribute('material', 'roughness: 0.95; metalness: 0.02');
+      worldRoot.appendChild(floor);
+
+      const ceiling = document.createElement('a-plane');
+      ceiling.setAttribute('rotation', '90 0 0');
+      ceiling.setAttribute('width', MAP[0].length * CELL);
+      ceiling.setAttribute('height', MAP.length * CELL);
+      ceiling.setAttribute('position', `${MAP[0].length * CELL / 2} 3.2 ${MAP.length * CELL / 2}`);
+      ceiling.setAttribute('color', '#09100d');
+      ceiling.setAttribute('material', 'roughness: 1');
+      worldRoot.appendChild(ceiling);
+
+      for (let y = 0; y < MAP.length; y++) {
+        for (let x = 0; x < MAP[y].length; x++) {
+          const ch = MAP[y][x];
+          const pos = cellToWorld(x, y);
+          if (ch === '#') {
+            const wall = document.createElement('a-box');
+            wall.setAttribute('position', `${pos.x} 1.4 ${pos.z}`);
+            wall.setAttribute('width', CELL);
+            wall.setAttribute('height', 2.8);
+            wall.setAttribute('depth', CELL);
+            wall.setAttribute('color', '#1c3529');
+            wall.setAttribute('material', 'roughness: 0.88; metalness: 0.05');
+            wall.setAttribute('shadow', 'cast: true; receive: true');
+            worldRoot.appendChild(wall);
+            data.walls.push({ x: pos.x, z: pos.z });
+          }
+          if (ch === 'S') data.spawn = pos;
+          if (ch === 'T') {
+            const terminal = document.createElement('a-box');
+            terminal.setAttribute('position', `${pos.x} 0.6 ${pos.z}`);
+            terminal.setAttribute('width', '0.9');
+            terminal.setAttribute('height', '1.2');
+            terminal.setAttribute('depth', '0.6');
+            terminal.setAttribute('color', '#46d5ff');
+            terminal.setAttribute('material', 'emissive: #1f8fb3; emissiveIntensity: 0.65');
+            worldRoot.appendChild(terminal);
+            data.terminals.push({ x: pos.x, z: pos.z, hacked: false, el: terminal });
+          }
+          if (ch === 'E') {
+            const exit = document.createElement('a-cylinder');
+            exit.setAttribute('position', `${pos.x} 0.05 ${pos.z}`);
+            exit.setAttribute('radius', '0.8');
+            exit.setAttribute('height', '0.05');
+            exit.setAttribute('color', '#ffd166');
+            exit.setAttribute('material', 'emissive: #9c7b1b; emissiveIntensity: 0.5');
+            worldRoot.appendChild(exit);
+            data.exits.push({ x: pos.x, z: pos.z, el: exit });
+          }
+        }
+      }
+
+      const guardSpecs = [
+        { route: [[1,9],[4,9],[4,11],[1,11]], speed: 1.2, range: 8.2, fov: 0.95 },
+        { route: [[9,1],[10,1],[10,4],[7,4]], speed: 1.05, range: 8.6, fov: 0.88 },
+        { route: [[8,7],[8,10],[10,10],[10,7]], speed: 1.15, range: 7.7, fov: 0.92 },
+      ];
+
+      guardSpecs.forEach((spec) => {
+        const route = spec.route.map(([cx, cy]) => cellToWorld(cx, cy));
+        const root = document.createElement('a-entity');
+        const body = document.createElement('a-cylinder');
+        body.setAttribute('radius', '0.28');
+        body.setAttribute('height', '1.2');
+        body.setAttribute('color', '#ff6b87');
+        const head = document.createElement('a-sphere');
+        head.setAttribute('radius', '0.22');
+        head.setAttribute('position', '0 0.82 0');
+        head.setAttribute('color', '#ffd9e3');
+        const cone = document.createElement('a-cone');
+        cone.setAttribute('radius-bottom', '0.8');
+        cone.setAttribute('radius-top', '0.02');
+        cone.setAttribute('height', '1.8');
+        cone.setAttribute('rotation', '-90 0 0');
+        cone.setAttribute('position', '0 0.4 -0.9');
+        cone.setAttribute('material', 'color: #ff8aa4; opacity: 0.16; transparent: true; side: double');
+        root.appendChild(body);
+        root.appendChild(head);
+        root.appendChild(cone);
+        worldRoot.appendChild(root);
+        data.guards.push({
+          x: route[0].x,
+          z: route[0].z,
+          angle: 0,
+          route,
+          idx: 1,
+          wait: 0,
+          speed: spec.speed,
+          range: spec.range,
+          fov: spec.fov,
+          el: root,
+          cone,
+        });
+      });
+
+      const lightSpecs = [
+        { x: 2, y: 2, base: 0.8, speed: 0.85 },
+        { x: 7, y: 6, base: 1.8, speed: -0.7 },
+        { x: 10, y: 10, base: 2.7, speed: 0.95 },
+      ];
+      lightSpecs.forEach((s) => {
+        const pos = cellToWorld(s.x, s.y);
+        const pole = document.createElement('a-cylinder');
+        pole.setAttribute('position', `${pos.x} 2.2 ${pos.z}`);
+        pole.setAttribute('radius', '0.08');
+        pole.setAttribute('height', '2.2');
+        pole.setAttribute('color', '#a4d1b8');
+        worldRoot.appendChild(pole);
+        const lamp = document.createElement('a-sphere');
+        lamp.setAttribute('position', `${pos.x} 3.1 ${pos.z}`);
+        lamp.setAttribute('radius', '0.16');
+        lamp.setAttribute('color', '#fff0a3');
+        lamp.setAttribute('material', 'emissive: #ffd166; emissiveIntensity: 0.7');
+        worldRoot.appendChild(lamp);
+        data.lights.push({ x: pos.x, z: pos.z, base: s.base, speed: s.speed });
+      });
+    }
+
+    function setRigPosition(x, z) {
+      const y = player.crouch ? 1.05 : 1.6;
+      rig.object3D.position.set(x, y, z);
+      player.x = x;
+      player.z = z;
+    }
+
+    function setMessage(text, time = 2.6) {
+      state.message = text;
+      state.messageTimer = time;
+      ui.subtitle.textContent = text;
+    }
+
+    function updateUI() {
+      ui.lifeText.textContent = Math.max(0, Math.round(state.life));
+      ui.missionState.textContent = state.hacked < state.totalTerminals ? '侵入中' : '脱出中';
+      ui.objectiveText.textContent = state.hacked < state.totalTerminals
+        ? `端末を${state.totalTerminals}台中${state.hacked}台ハック。残り${state.totalTerminals - state.hacked}台`
+        : '全端末ハック完了。脱出地点へ向かえ';
+      ui.alertBar.style.width = `${clamp(state.alert, 0, 100)}%`;
+      const alertName = state.alert < 20 ? 'STEALTH' : state.alert < 60 ? 'CAUTION' : 'ALERT';
+      ui.alertText.textContent = alertName;
+      ui.alertStateText.textContent = alertName;
+      ui.modeText.textContent = state.xrActive ? 'XR' : (player.crouch ? 'CROUCH' : 'TOUCH');
+      ui.crouchBtn.textContent = player.crouch ? '立つ' : 'しゃがむ';
+      ui.subtitle.textContent = state.message;
+    }
+
+    function resetGame() {
+      state.status = 'playing';
+      state.life = 100;
+      state.alert = 0;
+      state.hacked = 0;
+      state.actionCooldown = 0;
+      state.detectedTimer = 0;
+      state.paused = false;
+      state.messageTimer = 4.5;
+      state.stealthScore = 100;
+      setMessage('潜入開始。端末を3台ハックして脱出せよ。', 3.2);
+      player.moveX = 0;
+      player.moveY = 0;
+      player.crouch = false;
+      buildWorld();
+      setRigPosition(data.spawn.x, data.spawn.z);
+      cam.object3D.rotation.set(0, 0, 0);
+      ui.titleScreen.classList.add('hidden');
+      ui.resultScreen.classList.add('hidden');
+      updateUI();
+    }
+
+    function segmentHitsWall(ax, az, bx, bz) {
+      const dx = bx - ax;
+      const dz = bz - az;
+      const steps = Math.ceil(Math.hypot(dx, dz) / 0.2);
+      for (let i = 1; i < steps; i++) {
+        const t = i / steps;
+        const x = ax + dx * t;
+        const z = az + dz * t;
+        if (isWallAtWorld(x, z)) return true;
+      }
+      return false;
+    }
+
+    function forwardYaw() {
+      return rig.object3D.rotation.y + cam.object3D.rotation.y;
+    }
+
+    function updatePlayer(dt) {
+      if (state.paused || state.status !== 'playing') return;
+      const yaw = forwardYaw();
+      const speed = player.crouch ? 2.0 : 3.25;
+      const len = Math.hypot(player.moveX, player.moveY);
+      let dx = 0, dz = 0;
+      if (len > 0.01) {
+        const ix = player.moveX / Math.max(1, len);
+        const iy = player.moveY / Math.max(1, len);
+        dx = (Math.cos(yaw) * -iy + Math.cos(yaw + Math.PI / 2) * ix) * speed * dt;
+        dz = (Math.sin(yaw) * -iy + Math.sin(yaw + Math.PI / 2) * ix) * speed * dt;
+      }
+      const nx = player.x + dx;
+      const nz = player.z + dz;
+      if (canMoveTo(nx, player.z)) setRigPosition(nx, player.z);
+      if (canMoveTo(player.x, nz)) setRigPosition(player.x, nz);
+
+      state.actionCooldown = Math.max(0, state.actionCooldown - dt);
+      state.messageTimer = Math.max(0, state.messageTimer - dt);
+      if (state.messageTimer <= 0) {
+        state.message = state.hacked < state.totalTerminals
+          ? '敵の視界を避け、端末の近くでアクション。'
+          : '脱出地点へ向かい、アクションでミッション完了。';
+      }
+    }
+
+    function updateGuards(dt, time) {
+      if (state.paused || state.status !== 'playing') return;
+      let seen = false;
+
+      data.guards.forEach((g) => {
+        const target = g.route[g.idx];
+        const dx = target.x - g.x;
+        const dz = target.z - g.z;
+        const d = Math.hypot(dx, dz);
+        if (d < 0.08) {
+          g.wait += dt;
+          if (g.wait > 0.4) {
+            g.idx = (g.idx + 1) % g.route.length;
+            g.wait = 0;
+          }
+        } else {
+          const vx = dx / d;
+          const vz = dz / d;
+          g.x += vx * g.speed * dt;
+          g.z += vz * g.speed * dt;
+          g.angle = Math.atan2(vz, vx);
+        }
+
+        g.el.object3D.position.set(g.x, 0.62, g.z);
+        g.el.object3D.rotation.set(0, -g.angle + Math.PI / 2, 0);
+
+        const pd = dist2(g.x, g.z, player.x, player.z);
+        const toPlayer = Math.atan2(player.z - g.z, player.x - g.x);
+        const da = Math.abs(wrapAngle(toPlayer - g.angle));
+        const detectRange = g.range * (player.crouch ? 0.63 : 1);
+        const detectFov = g.fov * (Math.hypot(player.moveX, player.moveY) > 0.25 ? 1.1 : 0.86);
+        if (pd < detectRange && da < detectFov && !segmentHitsWall(g.x, g.z, player.x, player.z)) {
+          seen = true;
+          state.alert += (player.crouch ? 18 : 29) * dt;
+          state.detectedTimer += dt;
+          if (state.detectedTimer > 0.55) state.life -= 17 * dt;
+        }
+      });
+
+      data.lights.forEach((l) => {
+        const sweep = l.base + Math.sin(time * l.speed) * 1.2;
+        const pd = dist2(l.x, l.z, player.x, player.z);
+        const toPlayer = Math.atan2(player.z - l.z, player.x - l.x);
+        const da = Math.abs(wrapAngle(toPlayer - sweep));
+        if (pd < 8.5 && da < 0.26 && !segmentHitsWall(l.x, l.z, player.x, player.z)) {
+          seen = true;
+          state.alert += (player.crouch ? 11 : 18) * dt;
+        }
+      });
+
+      if (!seen) {
+        state.alert -= 10 * dt;
+        state.detectedTimer = Math.max(0, state.detectedTimer - dt * 1.8);
+      } else {
+        state.stealthScore = Math.max(0, state.stealthScore - dt * 5);
+      }
+      state.alert = clamp(state.alert, 0, 100);
+      if (state.alert >= 100) state.life -= 14 * dt;
+
+      if (state.life <= 0) {
+        endGame(false, 'MISSION FAILED', '警備に制圧された', '敵の視界に入りすぎた。ルートとタイミングを見直して再挑戦しよう。');
+      }
+    }
+
+    function updateTerminalVisuals() {
+      data.terminals.forEach((t) => {
+        if (t.hacked) {
+          t.el.setAttribute('color', '#7dff9e');
+          t.el.setAttribute('material', 'emissive: #2c9c48; emissiveIntensity: 0.8');
+        }
+      });
+      data.exits.forEach((e) => {
+        e.el.setAttribute('visible', state.hacked >= state.totalTerminals);
+      });
+    }
+
+    function tryAction() {
+      if (state.status !== 'playing' || state.actionCooldown > 0 || state.paused) return;
+      state.actionCooldown = 0.45;
+
+      for (const t of data.terminals) {
+        if (!t.hacked && dist2(player.x, player.z, t.x, t.z) < 1.45) {
+          t.hacked = true;
+          state.hacked += 1;
+          state.alert = Math.max(0, state.alert - 8);
+          updateTerminalVisuals();
+          setMessage(`端末をハックした。 ${state.hacked}/${state.totalTerminals}`, 2.8);
+          updateUI();
+          return;
+        }
+      }
+
+      if (state.hacked >= state.totalTerminals) {
+        for (const e of data.exits) {
+          if (dist2(player.x, player.z, e.x, e.z) < 1.7) {
+            endGame(true, 'MISSION COMPLETE', 'データ奪取成功', '全端末ハック完了。施設から無事に離脱した。');
+            return;
+          }
+        }
+      }
+
+      for (const g of data.guards) {
+        if (dist2(player.x, player.z, g.x, g.z) < 1.8) {
+          g.idx = (g.idx + 1) % g.route.length;
+          g.wait = 0.8;
+          state.alert = Math.max(0, state.alert - 10);
+          setMessage('近距離EMPで警備員をかく乱した。', 2.1);
+          updateUI();
+          return;
+        }
+      }
+
+      setMessage('ここではアクションできない。', 1.6);
+      updateUI();
+    }
+
+    function endGame(clear, title, sub, body) {
+      state.status = clear ? 'clear' : 'failed';
+      ui.resultTitle.textContent = title;
+      ui.resultSub.textContent = sub;
+      ui.resultBody.textContent = body;
+      ui.resultScreen.classList.remove('hidden');
+    }
+
+    function drawRadar() {
+      const w = radarCanvas.width;
+      const h = radarCanvas.height;
+      rctx.clearRect(0, 0, w, h);
+      rctx.fillStyle = 'rgba(0, 18, 10, 0.96)';
+      rctx.fillRect(0, 0, w, h);
+      rctx.strokeStyle = 'rgba(110,255,180,0.18)';
+      for (let i = 1; i < 4; i++) {
+        const r = i * 14;
+        rctx.beginPath();
+        rctx.arc(w / 2, h / 2, r, 0, Math.PI * 2);
+        rctx.stroke();
+      }
+      rctx.strokeStyle = 'rgba(110,255,180,0.35)';
+      rctx.strokeRect(1, 1, w - 2, h - 2);
+
+      const scale = 4.5;
+      const cx = w / 2;
+      const cy = h / 2;
+      const yaw = forwardYaw();
+      const fx = Math.cos(yaw) * 18;
+      const fz = Math.sin(yaw) * 18;
+      rctx.beginPath();
+      rctx.moveTo(cx, cy);
+      rctx.lineTo(cx + fx, cy + fz);
+      rctx.strokeStyle = 'rgba(230,255,240,0.95)';
+      rctx.stroke();
+
+      data.terminals.forEach((t) => {
+        const dx = (t.x - player.x) * scale;
+        const dz = (t.z - player.z) * scale;
+        if (Math.abs(dx) < 52 && Math.abs(dz) < 52) {
+          rctx.fillStyle = t.hacked ? 'rgba(125,255,158,0.95)' : 'rgba(70,213,255,0.95)';
+          rctx.fillRect(cx + dx - 2, cy + dz - 2, 4, 4);
+        }
+      });
+      data.guards.forEach((g) => {
+        const dx = (g.x - player.x) * scale;
+        const dz = (g.z - player.z) * scale;
+        if (Math.abs(dx) < 52 && Math.abs(dz) < 52) {
+          rctx.fillStyle = 'rgba(255,107,135,0.96)';
+          rctx.beginPath();
+          rctx.arc(cx + dx, cy + dz, 3, 0, Math.PI * 2);
+          rctx.fill();
+        }
+      });
+      rctx.fillStyle = 'rgba(255,255,255,0.98)';
+      rctx.beginPath();
+      rctx.arc(cx, cy, 3.2, 0, Math.PI * 2);
+      rctx.fill();
+    }
+
+    function updateJoystick(x, y) {
+      const dx = x - joystick.startX;
+      const dy = y - joystick.startY;
+      const d = Math.hypot(dx, dy);
+      const m = Math.min(joystick.max, d);
+      const nx = d ? dx / d : 0;
+      const ny = d ? dy / d : 0;
+      joystick.dx = nx * m;
+      joystick.dy = ny * m;
+      ui.moveKnob.style.transform = `translate(${joystick.dx}px, ${joystick.dy}px)`;
+      player.moveX = clamp(joystick.dx / joystick.max, -1, 1);
+      player.moveY = clamp(joystick.dy / joystick.max, -1, 1);
+    }
+
+    function resetJoystick() {
+      joystick.active = false;
+      joystick.id = null;
+      joystick.dx = 0;
+      joystick.dy = 0;
+      player.moveX = 0;
+      player.moveY = 0;
+      ui.moveKnob.style.transform = 'translate(0px, 0px)';
+    }
+
+    ui.moveStick.addEventListener('pointerdown', (e) => {
+      joystick.active = true;
+      joystick.id = e.pointerId;
+      const rect = ui.moveStick.getBoundingClientRect();
+      joystick.startX = rect.left + rect.width / 2;
+      joystick.startY = rect.top + rect.height / 2;
+      updateJoystick(e.clientX, e.clientY);
+      ui.moveStick.setPointerCapture(e.pointerId);
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (joystick.active && e.pointerId === joystick.id) updateJoystick(e.clientX, e.clientY);
+      if (player.touchLookId === e.pointerId && !state.xrActive) {
+        const dx = e.clientX - player.touchLastX;
+        player.touchLastX = e.clientX;
+        rig.object3D.rotation.y -= dx * 0.0042;
+      }
+    });
+
+    window.addEventListener('pointerup', (e) => {
+      if (joystick.active && e.pointerId === joystick.id) resetJoystick();
+      if (player.touchLookId === e.pointerId) player.touchLookId = null;
+    });
+
+    document.body.addEventListener('pointerdown', (e) => {
+      if (state.status !== 'playing' || state.paused || state.xrActive) return;
+      if (e.target.closest('#controls') || e.target.closest('#titleScreen') || e.target.closest('#resultScreen')) return;
+      if (e.clientX < window.innerWidth * 0.38) return;
+      player.touchLookId = e.pointerId;
+      player.touchLastX = e.clientX;
+    });
+
+    ui.crouchBtn.addEventListener('click', () => {
+      player.crouch = !player.crouch;
+      setRigPosition(player.x, player.z);
+      setMessage(player.crouch ? 'しゃがみ移動。見つかりにくくなった。' : '立ち上がった。移動速度上昇。', 1.7);
+      updateUI();
+    });
+    ui.actionBtn.addEventListener('click', tryAction);
+    ui.pauseBtn.addEventListener('click', () => {
+      state.paused = !state.paused;
+      setMessage(state.paused ? '一時停止中。' : '再開した。', 1.3);
+      updateUI();
+    });
+    ui.startBtn.addEventListener('click', resetGame);
+    ui.restartBtn.addEventListener('click', resetGame);
+
+    async function startXR() {
+      try {
+        if (scene.renderer && scene.renderer.xr) scene.enterVR();
+        setMessage('XR開始を要求しました。対応端末なら没入表示に切り替わります。', 2.6);
+      } catch (err) {
+        setMessage('この環境ではXR開始に失敗。通常画面で続行します。', 2.8);
+      }
+    }
+    ui.startXRBtn.addEventListener('click', async () => {
+      if (state.status === 'title') resetGame();
+      await startXR();
+    });
+    ui.xrBtn.addEventListener('click', startXR);
+
+    scene.addEventListener('enter-vr', () => {
+      state.xrActive = true;
+      setMessage('XRモードに入りました。対応ヘッドセットでは頭の向きで視点操作できます。', 2.8);
+      updateUI();
+    });
+    scene.addEventListener('exit-vr', () => {
+      state.xrActive = false;
+      setMessage('通常表示に戻りました。', 2.0);
+      updateUI();
+    });
+
+    let last = performance.now();
+    function tick(now) {
+      const dt = Math.min(0.033, (now - last) / 1000 || 0.016);
+      last = now;
+      const t = now / 1000;
+      if (state.status === 'playing') {
+        updatePlayer(dt);
+        updateGuards(dt, t);
+        updateTerminalVisuals();
+        updateUI();
+      }
+      drawRadar();
+      requestAnimationFrame(tick);
+    }
+
+    buildWorld();
+    setRigPosition(data.spawn.x, data.spawn.z);
+    updateTerminalVisuals();
+    updateUI();
+    requestAnimationFrame(tick);
+  </script>
+</body>
+</html>
